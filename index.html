@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2b0509">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>DESBO</title>
+<meta name="description" content="Desbo: sinir bozucu, hızlı bir tuzak platform oyunu. 25 bölüm, 8 skin. Ölmek serbest, beklemek yok.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Desbo: ölmesi komik, bırakması zor">
+<meta property="og:description" content="25 bölüm, gizli tuzaklar, kıkırdayan bir oyun. Beni geçebilir misin?">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%A5%3C/text%3E%3C/svg%3E">
+<meta name="claude:search" content="Desbo is a fast, rage-inducing red-themed one-screen trap platformer for phones and desktop. Pick any of twenty-five short levels from a level menu, run, jump, wall-jump and dash past hidden spikes, collapsing floors, fake exits, saw blades, springs and timed spikes. Instant respawns, synthesized jump sounds and mocking giggling when you die, taunting messages, best times, saved progress and eight unlockable skins. In the spirit of I Wanna Be the Guy and Super Meat Boy.">
+<style>
+:root { --bg:#2b0509; --ink:#e8e3d3; --dim:#e0a5ab; --gold:#ffd166; color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); overscroll-behavior:none;
+  font-family:"Avenir Next","Segoe UI",system-ui,sans-serif; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+main { max-width:1024px; margin:0 auto; min-height:100%; display:flex; flex-direction:column; justify-content:center; gap:8px;
+  padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left)); }
+#hud { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; font-size:1.05rem; font-variant-numeric:tabular-nums; min-height:34px; }
+#hud #best { color:var(--gold); }
+canvas { width:min(100%, calc((100dvh - 60px) * 2)); aspect-ratio:2/1; display:block; margin:0 auto; border-radius:6px; background:#5a0f1a; touch-action:none; }
+#help { margin:0; color:var(--dim); font-size:.9rem; line-height:1.5; max-width:70ch; }
+#share { align-self:flex-start; padding:.7rem 1.3rem; border-radius:999px; border:2px solid var(--gold); background:transparent; color:var(--gold); font:inherit; cursor:pointer; }
+#share:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+#rotate, #rbtn, #sbtn, #pad { display:none; }
+
+/* Dokunmatik cihazlar */
+@media (pointer:coarse) {
+  html, body { touch-action:none; }
+  #help { display:none; }
+  #rbtn, #sbtn { display:block; min-width:40px; padding:0 8px; height:34px; border-radius:8px; border:1px solid rgba(232,227,211,.4); background:transparent; color:var(--ink); font-size:1rem; touch-action:none; }
+  #pad { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; position:fixed; left:0; right:0; bottom:0; pointer-events:none;
+    padding:10px max(14px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left)); }
+  #pad > * { pointer-events:auto; }
+  #dpad { width:min(46vw,240px); height:clamp(84px,26vh,140px); border-radius:70px; border:2px solid rgba(232,227,211,.4); background:rgba(232,227,211,.1);
+    display:flex; justify-content:space-between; align-items:center; padding:0 22px; font-size:1.6rem; touch-action:none; }
+  .btns { display:flex; gap:12px; }
+  .btns button { width:clamp(66px,20vw,92px); aspect-ratio:1; border-radius:50%; border:2px solid rgba(232,227,211,.5);
+    background:rgba(232,227,211,.12); color:var(--ink); font:inherit; font-weight:700; touch-action:none; }
+  .btns button:active, #dpad:active { background:rgba(255,209,102,.3); }
+}
+@media (pointer:coarse) and (orientation:portrait) {
+  #rotate { display:block; margin:0; color:var(--gold); font-size:.95rem; }
+  main { justify-content:flex-start; padding-bottom:200px; }
+}
+
+.hb { height:34px; min-width:40px; padding:0 10px; border-radius:8px; border:1px solid rgba(255,225,225,.4); background:transparent; color:var(--ink); font:inherit; font-size:.9rem; cursor:pointer; touch-action:none; }
+</style>
+</head>
+<body>
+<main>
+  <header id="hud">
+    <span id="lvl"></span>
+    <span id="deaths"></span>
+    <span id="time"></span>
+    <span id="best"></span>
+    <button id="mbtn" class="hb" data-a="menu">Menü</button>
+    <button id="mubtn" class="hb" data-a="mute">Ses: açık</button>
+    <button id="sbtn" data-a="skin" aria-label="Skin değiştir">Skin</button>
+    <button id="rbtn" data-a="restart" aria-label="Bölümü yenile">↻</button>
+  </header>
+  <canvas id="game"></canvas>
+  <p id="rotate">Telefonu yatay tut, daha rahat oynarsın.</p>
+  <p id="help">Ok tuşları / WASD: koş. Space / Z: zıpla (duvardan da zıplarsın). X / Shift: dash. R: bölümü yenile. 1-9: bölüm seç. N / P: sonraki / önceki bölüm. T: skin değiştir. M: menü. V: sesi aç / kapat.</p>
+  <button id="share" hidden>Skorumu paylaş</button>
+</main>
+<div id="pad">
+  <div id="dpad" aria-label="Yön"><span>◀</span><span>▶</span></div>
+  <div class="btns">
+    <button data-a="dash">Dash</button>
+    <button data-a="jump">Zıpla</button>
+  </div>
+</div>
+<script>
+// Bölümler. Haritayı düzenlemek için sadece buradaki satırları değiştir.
+// Normal:  '#' duvar, '^' yerden diken, 'v' tavandan diken, 'S' başlangıç, 'E' çıkış
+// Tuzak:   'f' çöken zemin (duvar gibi görünür, basınca 0.25 sn sonra düşer)
+//          'x' sahte duvar/platform (içinden geçilir)
+//          'h' gizli diken (yaklaşınca fırlar)
+//          'D' düşen diken (altından geçince tepene iner)
+//          'm' devriye gezen testere
+//          'e' sahte çıkış (dokununca ölürsün)
+//          'u' sıçrama tahtası (üstüne basınca yukarı fırlatır)
+//          't' / 'T' zamanlı diken (1,5 sn açık, 1,5 sn kapalı; T ters fazda)
+// Her satır içeriği 30 karakterdir; kısa yazarsan sağı boş doldurulur.
+const TS = 32, COLS = 32, ROWS = 16;
+const WALL = '#'.repeat(COLS);
+const inner = s => '#' + s.padEnd(COLS - 2, '.') + '#';
+
+function lvl(name, rows) {
+  const map = [WALL];
+  for (let y = 1; y < ROWS - 1; y++) map.push(inner(rows[y] || ''));
+  map.push(WALL);
+  return { name, map };
+}
+
+const SP = '^'.repeat(30);
+const dots = n => '.'.repeat(n);
+
+const LEVELS = [
+  lvl('Kolay', { 14: '..S' + dots(5) + '^^^' + '..h' + dots(6) + '^^^^' + '.e..E' }),
+
+  lvl('Basamaklar', {
+    3: dots(21) + 'D',
+    4: dots(28) + 'E',
+    5: dots(22) + 'xx' + '######',
+    7: dots(20) + '###',
+    9: dots(14) + 'fff',
+    11: dots(8) + '###',
+    13: '..###',
+    14: '.S.....' + '^'.repeat(23),
+  }),
+
+  lvl('Baca', {
+    3: dots(22) + 'e' + dots(5) + 'E',
+    4: dots(10) + '#...' + '#'.repeat(16),
+    5: dots(10) + '#.D.#',
+    6: dots(10) + '#...#',
+    7: dots(10) + '#...#',
+    8: dots(10) + '#v..#',
+    9: dots(10) + '#...#',
+    10: dots(10) + '#...#',
+    11: dots(10) + '#...#',
+    12: dots(10) + '#...#',
+    13: dots(10) + '#...#',
+    14: dots(10) + '#^S^#',
+  }),
+
+  lvl('Boşluk', {
+    9: dots(29) + 'E',
+    10: dots(28) + '##',
+    11: '..S' + dots(7) + '###' + dots(7) + 'm',
+    12: '####' + dots(14) + '#####',
+    14: SP,
+  }),
+
+  lvl('Zikzak', {
+    4: dots(26) + 'h.E',
+    5: dots(14) + 'vv' + dots(10) + '####',
+    7: dots(20) + '###',
+    9: dots(14) + 'fff',
+    11: dots(8) + '###',
+    12: '..S',
+    13: '#####',
+    14: SP,
+  }),
+
+  lvl('Köz', {
+    6: dots(19) + 'D',
+    7: dots(27) + 'm.E',
+    8: dots(27) + '###',
+    10: dots(18) + '###',
+    11: dots(10) + '^',
+    12: '.S' + dots(7) + '###',
+    13: '###',
+    14: SP,
+  }),
+
+  lvl('Hiç Adil Değil', {
+    10: dots(8) + 'D' + dots(5) + 'D' + dots(5) + 'D',
+    14: '.S' + dots(4) + '^^' + dots(5) + 'h' + dots(6) + '^^' + '..e.h.E',
+  }),
+
+  lvl('Çöküş', {
+    4: dots(27) + 'e.E',
+    5: dots(26) + '####',
+    6: dots(22) + 'h',
+    7: dots(21) + '###',
+    9: dots(16) + 'fff',
+    11: dots(11) + 'fff',
+    13: dots(6) + 'fff',
+    14: '.S' + dots(4) + '^'.repeat(24),
+  }),
+
+  lvl('Testere Hattı', {
+    11: '..S' + dots(7) + 'm' + dots(10) + 'm' + dots(7) + 'E',
+    12: '#####' + dots(3) + '#######' + dots(3) + '#######' + dots(3) + '##',
+    14: SP,
+  }),
+
+  lvl('Dar Baca', {
+    3: dots(24) + 'e' + dots(3) + 'E',
+    4: dots(8) + '#....' + '#'.repeat(17),
+    5: dots(8) + '#....#',
+    6: dots(8) + '#vv..#',
+    7: dots(8) + '#....#',
+    8: dots(8) + '#....#',
+    9: dots(8) + '#..vv#',
+    10: dots(8) + '#....#',
+    11: dots(8) + '#....#',
+    12: dots(8) + '#vv..#',
+    13: dots(8) + '#....#',
+    14: dots(8) + '#.S..#',
+  }),
+
+  lvl('Hepsi Yalan', {
+    9: dots(24) + 'D',
+    14: '.S' + dots(4) + 'e' + '..h' + '..e' + '..h' + '..e' + dots(3) + '^^' + dots(2) + 'e' + '.h' + 'E',
+  }),
+
+  lvl('Kule', {
+    2: dots(21) + 'e' + dots(2) + 'E',
+    3: dots(20) + '#####',
+    5: dots(13) + '####',
+    6: dots(14) + 'vv',
+    7: dots(5) + 'ff##',
+    8: dots(15) + 'h',
+    9: dots(13) + '####',
+    11: dots(5) + 'ffff',
+    12: dots(14) + 'S',
+    13: dots(12) + '######',
+    14: SP,
+  }),
+
+  lvl('Yukarı Dash', {
+    4: dots(25) + 'e..E',
+    5: dots(14) + '###' + dots(5) + '#'.repeat(8),
+    9: dots(8) + '###',
+    12: '..S',
+    13: '####',
+    14: SP,
+  }),
+
+  lvl('Testere Havuzu', {
+    14: '.S' + dots(5) + '##' + '.m' + dots(4) + '##' + '.m' + dots(4) + '##' + '.m' + '.eE',
+  }),
+
+  lvl('Final', {
+    6: dots(23) + 'D',
+    7: dots(27) + 'e.E',
+    8: dots(27) + '###',
+    9: dots(22) + 'm',
+    10: dots(21) + '####',
+    12: dots(14) + 'ffff',
+    14: '.S' + dots(4) + '^^' + '..h..' + '^'.repeat(17),
+  }),
+
+  lvl('Zıplama Tahtası', {
+    3: dots(17) + 'heE',
+    4: dots(17) + '####',
+    9: dots(9) + '##u#',
+    14: '.S....u' + '^'.repeat(23),
+  }),
+
+  lvl('Ritim', {
+    14: '.S' + dots(3) + 't..TT..t..tTt..T..tt....E',
+  }),
+
+  lvl('Fırlatıcılar', {
+    2: dots(27) + 'e.E',
+    3: dots(26) + '####',
+    6: dots(18) + '##u',
+    9: dots(10) + '##u',
+    11: '..S',
+    12: '.###u',
+    14: SP,
+  }),
+
+  lvl('Nabız', {
+    11: '.S' + dots(8) + 't.T' + dots(7) + 'tT' + dots(7) + 'E',
+    12: '#####' + dots(3) + '#######' + dots(3) + '#######' + dots(3) + '##',
+    14: SP,
+  }),
+
+  lvl('Rampa', {
+    7: dots(8) + 't..T..tt..T..tT..t...E',
+    8: dots(6) + '#'.repeat(24),
+    14: '.S..u' + '^'.repeat(25),
+  }),
+
+  lvl('Köprü', {
+    9: dots(8) + 'D' + dots(5) + 'D' + dots(5) + 'D',
+    12: '.S' + dots(23) + 'h.e.E',
+    13: '###' + 'f'.repeat(22) + '#####',
+    14: SP,
+  }),
+
+  lvl('Duvarın Ardı', {
+    1: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    2: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    3: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    4: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    5: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    6: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    7: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    8: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    9: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    10: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    11: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    12: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    13: dots(9) + '#' + dots(8) + '#' + dots(5) + '#',
+    14: '.S' + dots(7) + 'x.h' + dots(6) + 'x..^..x.e.hE',
+  }),
+
+  lvl('Yağmur', {
+    8: dots(5) + 'D' + dots(3) + 'D' + dots(3) + 'D' + dots(3) + 'D' + dots(3) + 'D' + dots(3) + 'D',
+    14: '.S' + dots(5) + 'h' + dots(7) + 'h' + dots(6) + '^^' + dots(5) + 'E',
+  }),
+
+  lvl('Dönme Dolap', {
+    2: dots(21) + 'E.e',
+    3: dots(20) + '#####',
+    7: dots(19) + 'm',
+    8: dots(12) + '#'.repeat(16) + 'u#',
+    14: '.S' + dots(6) + 'm' + dots(2) + 'u' + '^'.repeat(18),
+  }),
+
+  lvl('Gerçek Final', {
+    3: dots(27) + 'D',
+    7: dots(13) + 'm...h' + dots(9) + 'e.E',
+    8: dots(10) + '#'.repeat(9) + 'f'.repeat(7) + '####',
+    14: '.S' + dots(2) + 't.T..u' + '^'.repeat(20),
+  }),
+];
+
+class Level {
+  constructor(def) {
+    this.name = def.name;
+    this.map = def.map;
+    this.spawn = { x: TS, y: TS };
+    for (let y = 0; y < ROWS; y++)
+      for (let x = 0; x < COLS; x++)
+        if (this.map[y][x] === 'S') this.spawn = { x: x * TS + 6, y: y * TS + TS - 26 };
+    this.reset();
+  }
+  // Her doğuşta tuzaklar sıfırlanır.
+  reset() {
+    this.crumble = {}; this.hidden = {}; this.ents = []; this.tick = 0;
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      const c = this.map[y][x];
+      if (c === 'h') this.hidden[y * COLS + x] = 0;
+      else if (c === 'D') this.ents.push({ type: 'drop', x: x * TS, y: y * TS, vy: 0, state: 0 });
+      else if (c === 'm') this.ents.push({ type: 'ball', x: x * TS + 16, y: y * TS + 16, dir: 1, ang: 0 });
+    }
+  }
+  tile(tx, ty) {
+    const c = (this.map[ty] || '')[tx] || '.';
+    return c === 'D' || c === 'm' ? '.' : c;
+  }
+  solid(tx, ty) {
+    if (tx < 0 || tx >= COLS || ty < 0) return true;
+    if (ty >= ROWS) return false; // aşağı düşersen ölürsün
+    const c = this.map[ty][tx];
+    if (c === '#' || c === 'u') return true;
+    if (c === 'f') { const k = this.crumble[ty * COLS + tx]; return !(k && k.t >= 14); }
+    return false;
+  }
+  timedPhase(t) { return (this.tick + (t === 'T' ? 45 : 0)) % 90; }
+  update(p) {
+    this.tick++;
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    if (p.onGround && this.tile(Math.floor(cx / TS), Math.floor((p.y + p.h + 1) / TS)) === 'u') {
+      p.vy = -15; p.onGround = false; p.coyote = 0; p.boost = 20; p.padHit = true;
+    }
+    if (p.onGround) for (const fx of [p.x + 2, p.x + p.w - 2]) {
+      const tx = Math.floor(fx / TS), ty = Math.floor((p.y + p.h + 1) / TS);
+      if (this.tile(tx, ty) === 'f' && !this.crumble[ty * COLS + tx]) this.crumble[ty * COLS + tx] = { t: 0 };
+    }
+    for (const k in this.crumble) this.crumble[k].t++;
+    for (const k in this.hidden) {
+      const n = +k, hx = (n % COLS) * TS + 16, hy = Math.floor(n / COLS) * TS + 16;
+      if (this.hidden[k] === 0 && Math.abs(cx - hx) < 44 && Math.abs(cy - hy) < 70) this.hidden[k] = 1;
+      else if (this.hidden[k] > 0) this.hidden[k]++;
+    }
+    for (const e of this.ents) {
+      if (e.type === 'drop') {
+        if (e.state === 0 && Math.abs(cx - (e.x + 16)) < 26 && cy > e.y + TS && cy - e.y < 8 * TS) e.state = 1;
+        if (e.state === 1) {
+          e.vy = Math.min(e.vy + 0.8, 13); e.y += e.vy;
+          const ty = Math.floor((e.y + TS) / TS), tx = Math.floor((e.x + 16) / TS);
+          if (this.solid(tx, ty)) { e.y = ty * TS - TS; e.state = 2; }
+        }
+      } else {
+        e.ang += 0.2; e.x += e.dir * 1.6;
+        const ahead = Math.floor((e.x + e.dir * 13) / TS), row = Math.floor(e.y / TS);
+        if (this.solid(ahead, row) || !this.solid(ahead, row + 1)) { e.dir *= -1; e.x += e.dir * 3.2; }
+      }
+    }
+  }
+  // Öldüren şeyin türünü döndürür (yoksa null).
+  kills(p) {
+    const hit = (hx, hy, hw, hh) => p.x + 2 < hx + hw && p.x + p.w - 2 > hx && p.y + 2 < hy + hh && p.y + p.h - 2 > hy;
+    const x0 = Math.floor(p.x / TS), x1 = Math.floor((p.x + p.w) / TS);
+    const y0 = Math.floor(p.y / TS), y1 = Math.floor((p.y + p.h) / TS);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      const t = this.tile(tx, ty), px = tx * TS, py = ty * TS;
+      if (t === '^' && hit(px + 5, py + 14, 22, 18)) return 'spike';
+      if (t === 'v' && hit(px + 5, py, 22, 18)) return 'spike';
+      if (t === 'h' && this.hidden[ty * COLS + tx] > 10 && hit(px + 5, py + 14, 22, 18)) return 'hidden';
+      if (t === 'e' && hit(px + 8, py + 8, 16, 16)) return 'fake';
+      if ((t === 't' || t === 'T') && this.timedPhase(t) >= 45 && hit(px + 5, py + 14, 22, 18)) return 'timed';
+    }
+    for (const e of this.ents) {
+      if (e.type === 'drop') { if (hit(e.x + 5, e.y + 2, 22, 26)) return 'drop'; }
+      else {
+        const nx = Math.max(p.x + 2, Math.min(e.x, p.x + p.w - 2)), ny = Math.max(p.y + 2, Math.min(e.y, p.y + p.h - 2));
+        if (Math.hypot(nx - e.x, ny - e.y) < 11) return 'ball';
+      }
+    }
+    return null;
+  }
+  atExit(p) {
+    return this.tile(Math.floor((p.x + p.w / 2) / TS), Math.floor((p.y + p.h / 2) / TS)) === 'E';
+  }
+}
+</script>
+<script>
+// Klavye girişi: held = basılı, pressed = bu karede yeni basıldı.
+const Input = (() => {
+  const KEYS = {
+    ArrowLeft: ['left'], KeyA: ['left'], ArrowRight: ['right'], KeyD: ['right'],
+    ArrowUp: ['up', 'jump'], KeyW: ['up', 'jump'], ArrowDown: ['down'], KeyS: ['down'],
+    Space: ['jump', 'start'], KeyZ: ['jump'], KeyC: ['jump'],
+    KeyX: ['dash'], ShiftLeft: ['dash'], ShiftRight: ['dash'], KeyK: ['dash'],
+    KeyR: ['restart'], KeyN: ['next'], KeyT: ['skin'], KeyM: ['menu'], Escape: ['menu'], KeyV: ['mute'], KeyP: ['prev'], Enter: ['start'],
+  };
+  const down = {}, hit = {};
+  const api = { digit: null,
+    held: a => !!down[a],
+    pressed: a => !!hit[a],
+    set(a, v) { if (v && !down[a]) hit[a] = true; down[a] = v; },
+    tap(a) { hit[a] = true; },
+    endFrame() { for (const k in hit) hit[k] = false; api.digit = null; } };
+
+  addEventListener('keydown', e => {
+    const acts = KEYS[e.code];
+    if (acts || e.code.startsWith('Digit')) e.preventDefault();
+    if (e.repeat) return;
+    if (acts) for (const a of acts) { down[a] = true; hit[a] = true; }
+    if (e.code.startsWith('Digit')) api.digit = +e.code.slice(5);
+  });
+  addEventListener('keyup', e => {
+    const acts = KEYS[e.code];
+    if (acts) for (const a of acts) down[a] = false;
+  });
+  addEventListener('blur', () => { for (const k in down) down[k] = false; });
+  // Dokunmatik kontroller: sol bölge yön (x: sol/sağ, y: dash yönü), sağda Dash ve Zıpla
+  const dpad = document.getElementById('dpad');
+  if (dpad) {
+    let active = null;
+    const apply = e => {
+      const r = dpad.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      api.set('left', x < 0.4); api.set('right', x > 0.6);
+      api.set('up', y < 0.2); api.set('down', y > 0.8);
+    };
+    const release = () => { active = null; ['left', 'right', 'up', 'down'].forEach(a => api.set(a, false)); };
+    dpad.addEventListener('pointerdown', e => { e.preventDefault(); active = e.pointerId; dpad.setPointerCapture(e.pointerId); apply(e); });
+    dpad.addEventListener('pointermove', e => { if (e.pointerId === active) apply(e); });
+    dpad.addEventListener('pointerup', release);
+    dpad.addEventListener('pointercancel', release);
+  }
+  document.querySelectorAll('[data-a]').forEach(b => {
+    const a = b.dataset.a, off = () => api.set(a, false);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); api.set(a, true); });
+    b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off);
+  });
+  return api;
+})();
+</script>
+<script>
+// Oyuncu fiziği. Oyunun hissini değiştirmek için PHYS değerleriyle oyna.
+const PHYS = {
+  GRAV: 0.55, MAXFALL: 11,
+  RUN: 4.3, GACC: 0.95, AACC: 0.6,
+  JUMP: 10.6, COYOTE: 6, BUFFER: 7,
+  WSLIDE: 2.4, WJX: 6.2, WJY: 9.6,
+  DASH: 9.5, DASHT: 8,
+};
+const approach = (v, t, a) => (v < t ? Math.min(v + a, t) : Math.max(v - a, t));
+
+class Player {
+  constructor(spawn) { this.w = 20; this.h = 26; this.reset(spawn); }
+  reset(s) {
+    this.x = s.x; this.y = s.y; this.vx = 0; this.vy = 0;
+    this.onGround = false; this.wall = 0; this.wallDir = 0;
+    this.coyote = 0; this.wallT = 0; this.buffer = 0; this.lock = 0;
+    this.dashes = 1; this.dashT = 0; this.ddx = 1; this.ddy = 0; this.face = 1;
+    this.dashStarted = false; this.boost = 0; this.jumpEvt = 0; this.padHit = false;
+  }
+  hitsAt(level, x, y) {
+    const x0 = Math.floor(x / TS), x1 = Math.floor((x + this.w - 0.01) / TS);
+    const y0 = Math.floor(y / TS), y1 = Math.floor((y + this.h - 0.01) / TS);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++)
+      if (level.solid(tx, ty)) return true;
+    return false;
+  }
+  update(level) {
+    const P = PHYS;
+    const L = Input.held('left'), R = Input.held('right');
+    const dx = (R ? 1 : 0) - (L ? 1 : 0);
+    const dy = (Input.held('down') ? 1 : 0) - (Input.held('up') ? 1 : 0);
+    if (dx) this.face = dx;
+    this.dashStarted = false; this.boost--; this.jumpEvt = 0;
+
+    if (this.onGround) { this.coyote = P.COYOTE; this.dashes = 1; } else this.coyote--;
+    if (this.wall && !this.onGround) { this.wallT = P.COYOTE; this.wallDir = this.wall; this.dashes = 1; } else this.wallT--;
+    this.buffer = Input.pressed('jump') ? P.BUFFER : this.buffer - 1;
+    this.lock--;
+
+    if (Input.pressed('dash') && this.dashes > 0 && this.dashT <= 0) {
+      let ax = dx, ay = dy;
+      if (!ax && !ay) ax = this.face;
+      const m = Math.hypot(ax, ay);
+      this.ddx = ax / m; this.ddy = ay / m;
+      this.dashT = P.DASHT; this.dashes--; this.dashStarted = true;
+    }
+
+    if (this.dashT > 0) {
+      this.dashT--;
+      this.vx = this.ddx * P.DASH; this.vy = this.ddy * P.DASH;
+      if (this.dashT === 0) { this.vx *= 0.5; this.vy *= 0.5; }
+    } else {
+      if (this.lock <= 0) this.vx = approach(this.vx, dx * P.RUN, this.onGround ? P.GACC : (dx ? P.AACC : 0.15));
+      this.vy += P.GRAV;
+      if (this.wall && !this.onGround && dx === this.wall && this.vy > P.WSLIDE) this.vy = P.WSLIDE;
+      if (this.vy > P.MAXFALL) this.vy = P.MAXFALL;
+
+      if (this.buffer > 0) {
+        if (this.coyote > 0) { this.vy = -P.JUMP; this.buffer = 0; this.coyote = 0; this.jumpEvt = 1; }
+        else if (this.wallT > 0) {
+          this.vy = -P.WJY; this.vx = -this.wallDir * P.WJX;
+          this.lock = 8; this.buffer = 0; this.wallT = 0; this.face = -this.wallDir; this.jumpEvt = 2;
+        }
+      }
+      if (this.vy < -3 && !Input.held('jump') && this.boost <= 0) this.vy = -3; // kısa basış = kısa zıplama
+    }
+
+    this.onGround = false;
+    this.x += this.vx;
+    if (this.hitsAt(level, this.x, this.y)) {
+      this.x = this.vx > 0 ? Math.floor((this.x + this.w - 0.01) / TS) * TS - this.w
+                           : (Math.floor(this.x / TS) + 1) * TS;
+      this.vx = 0;
+    }
+    this.y += this.vy;
+    if (this.hitsAt(level, this.x, this.y)) {
+      if (this.vy > 0) { this.y = Math.floor((this.y + this.h - 0.01) / TS) * TS - this.h; this.onGround = true; }
+      else this.y = (Math.floor(this.y / TS) + 1) * TS;
+      this.vy = 0;
+    }
+    this.wall = this.hitsAt(level, this.x + 1, this.y) ? 1 : this.hitsAt(level, this.x - 1, this.y) ? -1 : 0;
+  }
+}
+</script>
+<script>
+// Skinler. Yeni skin eklemek için SKINS listesine bir satır ekle.
+// need: { t:'free' } | { t:'cleared', n } (n bölüm bitir) | { t:'deaths', n } (toplam n kez öl)
+const SKINS = [
+  { id: 'kor', name: 'Desbo', body: '#f6f1e3', dash: '#4cc9f0', eye: '#161827', trail: '#4cc9f0', need: { t: 'free' } },
+  { id: 'kizil', name: 'Kızıl', body: '#ff8a5b', dash: '#ffd166', eye: '#161827', trail: '#ff8a5b', need: { t: 'cleared', n: 3 } },
+  { id: 'zumrut', name: 'Zümrüt', body: '#5ee6a8', dash: '#2d6cdf', eye: '#0f1020', trail: '#5ee6a8', need: { t: 'cleared', n: 6 } },
+  { id: 'kedi', name: 'Kedi', body: '#ffb3c7', dash: '#b388ff', eye: '#3b1f33', trail: '#ffb3c7', ears: true, need: { t: 'cleared', n: 10 } },
+  { id: 'hayalet', name: 'Hayalet', body: '#d9e4ff', dash: '#8aa4ff', eye: '#2a3050', trail: '#d9e4ff', alpha: 0.7, round: true, need: { t: 'deaths', n: 100 } },
+  { id: 'ofke', name: 'Öfke', body: '#ff4d6d', dash: '#ffd166', eye: '#ffffff', trail: '#ff4d6d', angry: true, need: { t: 'deaths', n: 300 } },
+  { id: 'gokkusagi', name: 'Gökkuşağı', body: '#ffffff', dash: '#ffffff', eye: '#161827', trail: '#ffffff', rainbow: true, need: { t: 'cleared', n: 20 } },
+  { id: 'altin', name: 'Altın', body: '#ffd166', dash: '#fff3b0', eye: '#161827', trail: '#ffd166', crown: true, need: { t: 'cleared', n: LEVELS.length } },
+];
+
+function skinUnlocked(s, st) {
+  const n = s.need;
+  return n.t === 'free' || (n.t === 'cleared' && st.cleared >= n.n) || (n.t === 'deaths' && st.deaths >= n.n);
+}
+function skinNeedText(s, st) {
+  const n = s.need;
+  if (n.t === 'cleared') return `Kilitli: ${n.n} bölüm bitir (${Math.min(st.cleared, n.n)}/${n.n})`;
+  if (n.t === 'deaths') return `Kilitli: toplam ${n.n} kez öl (${Math.min(st.deaths, n.n)}/${n.n})`;
+  return '';
+}
+
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// Oyuncuyu (ya da küçük önizlemesini) çizer. t: saniye (gökkuşağı için).
+function drawSkin(ctx, s, x, y, w, h, face, dashReady, t) {
+  const sx = w / 20, sy = h / 26;
+  ctx.save();
+  ctx.globalAlpha = s.alpha || 1;
+  const body = s.rainbow ? `hsl(${(t * 140) % 360},85%,65%)` : s.body;
+  ctx.fillStyle = dashReady ? body : s.dash;
+  if (s.ears) {
+    ctx.beginPath(); ctx.moveTo(x + 2 * sx, y); ctx.lineTo(x + 4 * sx, y - 7 * sy); ctx.lineTo(x + 8 * sx, y); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x + 12 * sx, y); ctx.lineTo(x + 16 * sx, y - 7 * sy); ctx.lineTo(x + 18 * sx, y); ctx.fill();
+  }
+  if (s.round) { rrect(ctx, x, y, w, h, 8 * sx); ctx.fill(); } else ctx.fillRect(x, y, w, h);
+  if (s.crown) {
+    ctx.fillStyle = '#fff3b0'; ctx.beginPath();
+    ctx.moveTo(x + 3 * sx, y); ctx.lineTo(x + 3 * sx, y - 7 * sy); ctx.lineTo(x + 7 * sx, y - 3 * sy); ctx.lineTo(x + 10 * sx, y - 9 * sy);
+    ctx.lineTo(x + 13 * sx, y - 3 * sy); ctx.lineTo(x + 17 * sx, y - 7 * sy); ctx.lineTo(x + 17 * sx, y); ctx.fill();
+  }
+  const ex = x + (face > 0 ? 11 : 3) * sx, ey = y + 7 * sy;
+  ctx.fillStyle = s.eye; ctx.fillRect(ex, ey, 6 * sx, 6 * sy);
+  if (s.angry) {
+    ctx.strokeStyle = s.eye; ctx.lineWidth = 2 * sx; ctx.beginPath();
+    if (face > 0) { ctx.moveTo(ex - sx, ey - 3 * sy); ctx.lineTo(ex + 7 * sx, ey + 0.5 * sy); }
+    else { ctx.moveTo(ex + 7 * sx, ey - 3 * sy); ctx.lineTo(ex - sx, ey + 0.5 * sy); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+</script>
+<script>
+// Sesler: dosya yok, hepsi tarayıcıda üretiliyor. Ses düğmesi ya da V tuşu açıp kapatır.
+const Sound = (() => {
+  let ac = null, master = null, laughUntil = 0;
+  const api = { muted: false };
+  try { api.muted = localStorage.getItem('kor-mute') === '1'; } catch (e) {}
+
+  function ctx() {
+    try {
+      if (!ac) {
+        const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+        if (!AC) return null;
+        ac = new AC(); master = ac.createGain(); master.gain.value = 0.35; master.connect(ac.destination);
+      }
+      if (ac.state === 'suspended') ac.resume();
+      return ac;
+    } catch (e) { return null; }
+  }
+  function tone(type, f0, f1, dur, vol, delay = 0) {
+    if (api.muted) return;
+    const a = ctx(); if (!a) return;
+    const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.03);
+  }
+
+  api.unlock = () => { ctx(); }; // telefonlarda ilk dokunuşta ses motorunu açar
+  api.jump = wall => tone('square', wall ? 380 : 300, wall ? 760 : 640, 0.12, 0.2);
+  api.dash = () => tone('sawtooth', 800, 140, 0.16, 0.15);
+  api.boing = () => tone('sine', 180, 900, 0.25, 0.3);
+  api.win = () => [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, 0.16, 0.25, i * 0.09));
+
+  // Kahkaha: "he he he he he". Her hece = kısa nefesli "h" + "e" ünlüsü (testere dalgası + ünlü filtreleri)
+  let noiseBuf = null;
+  const noise = a => {
+    if (!noiseBuf) {
+      noiseBuf = a.createBuffer(1, Math.floor(a.sampleRate * 0.2), a.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return noiseBuf;
+  };
+  api.laugh = () => {
+    if (api.muted) return;
+    const a = ctx(); if (!a) return;
+    const now = a.currentTime, step = 0.12;
+    const n = now < laughUntil ? 3 : 6 + Math.floor(Math.random() * 3); // üst üste ölünce kısa gül
+    laughUntil = now + n * step;
+    const base = 300 + Math.random() * 60;
+    for (let i = 0; i < n; i++) {
+      const t = now + 0.03 + i * step + (Math.random() - 0.5) * 0.012;
+      const vol = 1 - i * 0.07, f = base * (i % 2 ? 0.96 : 1.03) * (1 - i * 0.02);
+      // "h": nefes
+      const ns = a.createBufferSource(); ns.buffer = noise(a);
+      const nf = a.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1800; nf.Q.value = 0.8;
+      const ng = a.createGain();
+      ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.5 * vol, t + 0.01); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      ns.connect(nf); nf.connect(ng); ng.connect(master); ns.start(t); ns.stop(t + 0.06);
+      // "e": ses
+      const o = a.createOscillator(), g = a.createGain(), v = t + 0.03;
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * 1.12, v); o.frequency.exponentialRampToValueAtTime(f, v + 0.07);
+      g.gain.setValueAtTime(0.0001, v); g.gain.exponentialRampToValueAtTime(2.5 * vol, v + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, v + 0.08);
+      for (const [fr, q, gain] of [[550, 6, 1], [1900, 8, 0.7], [2800, 8, 0.3]]) {
+        const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fr; bp.Q.value = q;
+        const bg = a.createGain(); bg.gain.value = gain;
+        o.connect(bp); bp.connect(bg); bg.connect(g);
+      }
+      g.connect(master); o.start(v); o.stop(v + 0.1);
+    }
+  };
+  api.toggle = () => {
+    api.muted = !api.muted;
+    try { localStorage.setItem('kor-mute', api.muted ? '1' : '0'); } catch (e) {}
+    if (!api.muted) tone('triangle', 500, 700, 0.1, 0.2);
+  };
+  addEventListener('pointerdown', api.unlock); addEventListener('keydown', api.unlock);
+  return api;
+})();
+</script>
+<script>
+// Ana döngü, durumlar ve çizim.
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+cv.width = COLS * TS; cv.height = ROWS * TS;
+const $ = id => document.getElementById(id);
+const hud = { lvl: $('lvl'), deaths: $('deaths'), time: $('time'), best: $('best') };
+const shareBtn = $('share');
+const muteBtn = $('mubtn');
+
+let level, player, levelIdx = 0;
+let state = 'title'; // title | play | dead | clear | end
+let stateT = 0, time = 0, deaths = 0, runTime = 0, runDeaths = 0, shake = 0, newBest = false;
+let particles = [], trail = [];
+let msg = '', msgT = 0, menuCursor = 0;
+let bests = {};
+try { bests = JSON.parse(localStorage.getItem('kor-best') || '{}'); } catch (e) {}
+let saved = 0; // kaldığın bölüm
+try { saved = +localStorage.getItem('kor-prog') || 0; } catch (e) {}
+if (saved >= LEVELS.length) saved = 0;
+
+// skinler
+let lifeDeaths = 0, skinIdx = 0, cursor = 0, unlockNote = '';
+try {
+  lifeDeaths = +localStorage.getItem('kor-deaths') || 0;
+  const i = SKINS.findIndex(k => k.id === localStorage.getItem('kor-skin'));
+  if (i >= 0) skinIdx = i;
+} catch (e) {}
+const stats = () => ({ cleared: Object.keys(bests).length, deaths: lifeDeaths });
+const known = new Set(SKINS.filter(k => skinUnlocked(k, stats())).map(k => k.id));
+if (!skinUnlocked(SKINS[skinIdx], stats())) skinIdx = 0;
+cursor = skinIdx;
+const SKIN_BOX = 44, SKIN_GAP = 8, SKIN_Y = 396;
+const skinBoxX = i => (cv.width - (SKINS.length * SKIN_BOX + (SKINS.length - 1) * SKIN_GAP)) / 2 + i * (SKIN_BOX + SKIN_GAP);
+function skinAt(mx, my) {
+  if (my < SKIN_Y - 6 || my > SKIN_Y + SKIN_BOX + 10) return -1;
+  for (let i = 0; i < SKINS.length; i++) if (mx >= skinBoxX(i) - 4 && mx <= skinBoxX(i) + SKIN_BOX + 4) return i;
+  return -1;
+}
+function saveSkin() { try { localStorage.setItem('kor-skin', SKINS[skinIdx].id); } catch (e) {} }
+function pickSkin(i) { cursor = i; if (skinUnlocked(SKINS[i], stats())) { skinIdx = i; saveSkin(); } }
+function cycleSkin() {
+  const st = stats();
+  for (let k = 1; k <= SKINS.length; k++) {
+    const i = (skinIdx + k) % SKINS.length;
+    if (skinUnlocked(SKINS[i], st)) { skinIdx = i; cursor = i; saveSkin(); msg = SKINS[i].name; msgT = 70; return; }
+  }
+}
+function checkUnlocks() {
+  const fresh = SKINS.filter(k => skinUnlocked(k, stats()) && !known.has(k.id));
+  for (const k of fresh) known.add(k.id);
+  if (fresh.length) { unlockNote = 'Yeni skin: ' + fresh.map(k => k.name).join(', '); msg = unlockNote; msgT = 240; }
+}
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const fmt = t => t.toFixed(2) + ' sn';
+
+function loadLevel(i) {
+  levelIdx = i; saved = i;
+  try { localStorage.setItem('kor-prog', i); } catch (e) {}
+  level = new Level(LEVELS[i]); player = new Player(level.spawn);
+  time = 0; deaths = 0; particles = []; trail = []; msgT = 0; state = 'play'; stateT = 0;
+}
+function startRun(i = 0) { unlockNote = ''; runTime = 0; runDeaths = 0; shareBtn.hidden = true; loadLevel(i); }
+
+function burst(x, y, color, n, speed) {
+  for (let i = 0; i < n; i++) {
+    const a = rnd(0, Math.PI * 2), v = rnd(1, speed);
+    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, color, s: rnd(3, 6) });
+  }
+}
+const TAUNTS = {
+  spike: ['Dikenler de bunu bekliyordu.', 'Tam üstüne bastın.', 'Acımadı, değil mi?'],
+  hidden: ['Orada diken yoktu. Şimdi var.', 'Zemine güvenme.', 'Sürpriz!'],
+  drop: ['Yukarıya da bakmak lazım.', 'Tepene düştü.', 'Yerçekimi kimseyi kayırmaz.'],
+  ball: ['Testere seni gördü.', 'Dönen şey seni de çevirdi.'],
+  fake: ['Çıkış mı sandın?', 'Yalan çıkış!', 'Her parlayan çıkış değildir.'],
+  fall: ['Aşağısı hep açık.', 'Zemin buradaydı, sandım.'],
+  timed: ['Ritmi kaçırdın.', 'Sayarak gitmeliydin.', 'Sabırsızlık dikenlere yarar.'],
+  restart: ['Pes mi ettin?'],
+};
+function die(why = 'spike') {
+  state = 'dead'; stateT = 0; deaths++; runDeaths++; shake = 10;
+  const list = TAUNTS[why] || TAUNTS.spike;
+  msg = deaths % 5 === 0 ? `${deaths}. ölüm. Hâlâ buradasın.` : list[Math.floor(Math.random() * list.length)];
+  msgT = 110;
+  lifeDeaths++;
+  try { localStorage.setItem('kor-deaths', lifeDeaths); } catch (e) {}
+  checkUnlocks();
+  if (why !== 'restart') Sound.laugh();
+  burst(player.x + player.w / 2, player.y + player.h / 2, SKINS[skinIdx].body, 22, 6);
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+function win() {
+  state = 'clear'; stateT = 0; runTime += time; newBest = false;
+  if (!bests[levelIdx] || time < bests[levelIdx]) { bests[levelIdx] = time; newBest = true;
+    try { localStorage.setItem('kor-best', JSON.stringify(bests)); } catch (e) {} }
+  burst(player.x + player.w / 2, player.y + player.h / 2, '#ffd166', 30, 7);
+  Sound.win();
+  checkUnlocks();
+}
+
+function step() {
+  stateT++;
+  if (Input.pressed('mute')) Sound.toggle();
+  if (Input.pressed('menu')) { if (state === 'menu') loadLevel(levelIdx); else enterMenu(); }
+  if (Input.digit && Input.digit <= LEVELS.length && state !== 'title') loadLevel(Input.digit - 1);
+  if (Input.pressed('skin') && state !== 'title') cycleSkin();
+  if (state !== 'title' && state !== 'end') {
+    if (Input.pressed('next') && levelIdx + 1 < LEVELS.length) loadLevel(levelIdx + 1);
+    if (Input.pressed('prev') && levelIdx > 0) loadLevel(levelIdx - 1);
+  }
+
+  if (state === 'title') {
+    if (Input.pressed('left')) pickSkin((cursor + SKINS.length - 1) % SKINS.length);
+    if (Input.pressed('right')) pickSkin((cursor + 1) % SKINS.length);
+    if (Input.pressed('restart')) startRun(0);
+    else if (Input.pressed('start') || Input.pressed('jump')) startRun(saved);
+  } else if (state === 'play') {
+    time += 1 / 60;
+    player.update(level);
+    level.update(player);
+    if (player.jumpEvt) Sound.jump(player.jumpEvt === 2);
+    if (player.dashStarted) Sound.dash();
+    if (player.padHit) { Sound.boing(); player.padHit = false; }
+    if (player.dashStarted) burst(player.x + 10, player.y + 13, SKINS[skinIdx].trail, 8, 3);
+    if (player.dashT > 0) trail.push({ x: player.x, y: player.y, life: 1 });
+    const why = level.kills(player) || (player.y > ROWS * TS + 40 ? 'fall' : null);
+    if (why) die(why);
+    else if (level.atExit(player)) win();
+    else if (Input.pressed('restart')) die('restart');
+  } else if (state === 'dead') {
+    time += 1 / 60;
+    if (stateT > 20) { player.reset(level.spawn); level.reset(); state = 'play'; stateT = 0; }
+  } else if (state === 'clear') {
+    if (stateT > 75) {
+      if (levelIdx + 1 < LEVELS.length) loadLevel(levelIdx + 1);
+      else { state = 'end'; stateT = 0; shareBtn.hidden = false; }
+    }
+  } else if (state === 'menu') {
+    const n = LEVELS.length;
+    const nav = Input.pressed('left') || Input.pressed('right') || Input.pressed('up') || Input.pressed('down');
+    if (Input.pressed('left')) menuCursor = (menuCursor + n - 1) % n;
+    if (Input.pressed('right')) menuCursor = (menuCursor + 1) % n;
+    if (Input.pressed('up')) menuCursor = (menuCursor + n - MENU.cols) % n;
+    if (Input.pressed('down')) menuCursor = (menuCursor + MENU.cols) % n;
+    if (!nav && (Input.pressed('jump') || Input.pressed('start'))) loadLevel(menuCursor);
+  } else if (state === 'end') {
+    if (Input.pressed('start') || Input.pressed('restart')) startRun();
+  }
+
+  for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vx *= 0.94; p.vy *= 0.94; p.life -= 0.03; }
+  particles = particles.filter(p => p.life > 0);
+  if (msgT > 0) msgT--;
+  for (const t of trail) t.life -= 0.12;
+  trail = trail.filter(t => t.life > 0);
+  Input.endFrame();
+}
+
+const wallLike = c => c === '#' || c === 'x' || c === 'f';
+
+function drawSpike(px, py, dir, k = 1, color = '#ffe45e') {
+  ctx.fillStyle = color;
+  for (let i = 0; i < 2; i++) {
+    const bx = px + i * 16;
+    ctx.beginPath();
+    if (dir === '^') { ctx.moveTo(bx, py + TS); ctx.lineTo(bx + 8, py + TS - 20 * k); ctx.lineTo(bx + 16, py + TS); }
+    else { ctx.moveTo(bx, py); ctx.lineTo(bx + 8, py + 20 * k); ctx.lineTo(bx + 16, py); }
+    ctx.fill();
+  }
+}
+
+function drawTiles() {
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const t = level.tile(x, y), px = x * TS, py = y * TS;
+    if (wallLike(t)) {
+      let ox = 0, oy = 0;
+      if (t === 'f') {
+        const k = level.crumble[y * COLS + x];
+        if (k) { if (k.t >= 14) continue; ox = rnd(-1.5, 1.5); oy = rnd(-1, 1); }
+      }
+      ctx.fillStyle = '#22070c'; ctx.fillRect(px + ox, py + oy, TS, TS);
+      if (!wallLike(level.tile(x, y - 1))) { ctx.fillStyle = '#ff6b7d'; ctx.fillRect(px + ox, py + oy, TS, 4); }
+    } else if (t === '^' || t === 'v') {
+      drawSpike(px, py, t);
+    } else if (t === 'u') {
+      ctx.fillStyle = '#22070c'; ctx.fillRect(px, py, TS, TS);
+      ctx.fillStyle = '#5ee6a8'; ctx.fillRect(px, py, TS, 8);
+      ctx.strokeStyle = '#5ee6a8'; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(px + 8, py + 24); ctx.lineTo(px + 16, py + 15); ctx.lineTo(px + 24, py + 24); ctx.stroke();
+    } else if (t === 't' || t === 'T') {
+      const ph = level.timedPhase(t);
+      if (ph >= 45) drawSpike(px, py, '^', 1);
+      else if (ph >= 30) drawSpike(px, py, '^', Math.floor(level.tick / 3) % 2 ? 0.5 : 0.15, '#ffb347');
+      else drawSpike(px, py, '^', 0.18, '#8a5a2a');
+    } else if (t === 'h') {
+      const p = level.hidden[y * COLS + x];
+      if (p > 0) drawSpike(px, py, '^', Math.min(p / 10, 1));
+    } else if (t === 'E' || t === 'e') {
+      const r = 10 + Math.sin(performance.now() / 180) * 2;
+      ctx.strokeStyle = '#7dffc9'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(px + 16, py + 16, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#7dffc9'; ctx.beginPath(); ctx.arc(px + 16, py + 16, 4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  for (const e of level.ents) {
+    if (e.type === 'drop') drawSpike(e.x, e.y, 'v');
+    else {
+      ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.ang); ctx.fillStyle = '#ffe45e';
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.beginPath(); ctx.moveTo(-4, -8); ctx.lineTo(0, -14); ctx.lineTo(4, -8); ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+function text(str, y, size, color, align = 'center', x = cv.width / 2) {
+  ctx.font = `bold ${size}px "Avenir Next","Segoe UI",system-ui,sans-serif`;
+  ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(str, x, y);
+}
+
+function draw() {
+  ctx.fillStyle = '#5a0f1a'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (state === 'menu') { drawMenu(); return; }
+  if (state === 'title') {
+    text('DESBO', 170, 110, '#f6f1e3');
+    text('Başlamak için dokun ya da Space', 225, 26, '#ffd166');
+    text('Ölmek serbest. Beklemek yok. Bir daha dene.', 262, 20, '#e0a5ab');
+    if (saved > 0) text(`Kaldığın yerden devam: Bölüm ${saved + 1}. R: baştan başla`, 296, 18, '#e0a5ab');
+    const st = stats(), sk = SKINS[cursor], open = skinUnlocked(sk, st);
+    text(open ? sk.name : sk.name + ' - ' + skinNeedText(sk, st), 372, 20, open ? '#e8e3d3' : '#e0a5ab');
+    for (let i = 0; i < SKINS.length; i++) {
+      const bx = skinBoxX(i), by = SKIN_Y;
+      ctx.strokeStyle = i === cursor ? '#ffd166' : 'rgba(232,227,211,.25)'; ctx.lineWidth = i === cursor ? 3 : 1.5;
+      ctx.strokeRect(bx, by, SKIN_BOX, SKIN_BOX);
+      if (skinUnlocked(SKINS[i], st)) drawSkin(ctx, SKINS[i], bx + 11, by + 8, 22, 28, 1, true, performance.now() / 1000);
+      else text('?', by + 30, 24, '#e0a5ab', 'center', bx + SKIN_BOX / 2);
+      if (i === skinIdx) { ctx.fillStyle = '#ffd166'; ctx.fillRect(bx + 14, by + SKIN_BOX + 4, 16, 3); }
+    }
+    text('Skin seç: kutulara dokun ya da sol / sağ', 478, 16, '#e0a5ab');
+    return;
+  }
+  ctx.save();
+  if (shake > 0.5) { ctx.translate(rnd(-shake, shake), rnd(-shake, shake)); shake *= 0.85; }
+  drawTiles();
+  for (const t of trail) { ctx.globalAlpha = t.life * 0.5; ctx.fillStyle = SKINS[skinIdx].trail; ctx.fillRect(t.x, t.y, player.w, player.h); }
+  ctx.globalAlpha = 1;
+  if (state !== 'dead') drawSkin(ctx, SKINS[skinIdx], player.x, player.y, player.w, player.h, player.face, player.dashes > 0, performance.now() / 1000);
+  for (const p of particles) { ctx.globalAlpha = p.life; ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.s, p.s); }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  if (state === 'clear') {
+    text(newBest ? 'Yeni rekor: ' + fmt(time) : fmt(time), 270, 56, '#ffd166');
+    text(deaths + ' ölüm', 310, 24, '#e8e3d3');
+  } else if (state === 'end') {
+    ctx.fillStyle = 'rgba(43,5,9,.9)'; ctx.fillRect(0, 0, cv.width, cv.height);
+    text('Hepsi bitti', 200, 70, '#f6f1e3');
+    text(fmt(runTime) + ' ve ' + runDeaths + ' ölüm', 265, 34, '#ffd166');
+    text('Dokun ya da Enter: baştan başla. Daha hızlısını yapabilir misin?', 320, 22, '#e0a5ab');
+    if (unlockNote) text(unlockNote, 370, 24, '#ffd166');
+  }
+  if (msgT > 0) { ctx.globalAlpha = Math.min(1, msgT / 25); text(msg, 52, 28, '#ffd166'); ctx.globalAlpha = 1; }
+}
+
+const MENU = { cols: 5, w: 176, h: 66, gx: 12, gy: 10, x0: 48, y0: 70 };
+const menuRect = i => ({ x: MENU.x0 + (i % MENU.cols) * (MENU.w + MENU.gx), y: MENU.y0 + Math.floor(i / MENU.cols) * (MENU.h + MENU.gy) });
+function menuAt(mx, my) {
+  for (let i = 0; i < LEVELS.length; i++) {
+    const r = menuRect(i);
+    if (mx >= r.x && mx <= r.x + MENU.w && my >= r.y && my <= r.y + MENU.h) return i;
+  }
+  return -1;
+}
+function enterMenu() { state = 'menu'; menuCursor = Math.min(levelIdx, LEVELS.length - 1); shareBtn.hidden = true; }
+function drawMenu() {
+  text('Bölümler', 46, 34, '#f6f1e3');
+  for (let i = 0; i < LEVELS.length; i++) {
+    const r = menuRect(i), done = bests[i] !== undefined, cur = i === menuCursor;
+    ctx.fillStyle = done ? 'rgba(255,209,102,.16)' : 'rgba(0,0,0,.3)'; ctx.fillRect(r.x, r.y, MENU.w, MENU.h);
+    ctx.strokeStyle = cur ? '#ffd166' : done ? 'rgba(255,209,102,.6)' : 'rgba(232,227,211,.28)';
+    ctx.lineWidth = cur ? 4 : 2; ctx.strokeRect(r.x, r.y, MENU.w, MENU.h);
+    text(String(i + 1), r.y + 44, 34, done ? '#ffd166' : '#f6f1e3', 'left', r.x + 14);
+    text(LEVELS[i].name, r.y + 28, 14, '#f6f1e3', 'left', r.x + 62);
+    text(done ? fmt(bests[i]) : 'Bitmedi', r.y + 50, 14, '#e0a5ab', 'left', r.x + 62);
+  }
+  text('Bir bölüme dokun. Esc / M: geri dön', 484, 17, '#e0a5ab');
+}
+
+function updateHud() {
+  const hide = state === 'title' || state === 'menu';
+  hud.lvl.textContent = hide ? '' : `Bölüm ${levelIdx + 1}/${LEVELS.length}: ${LEVELS[levelIdx].name}`;
+  hud.deaths.textContent = hide ? '' : `Ölüm: ${deaths}`;
+  hud.time.textContent = hide ? '' : fmt(time);
+  hud.best.textContent = !hide && bests[levelIdx] ? 'En iyi: ' + fmt(bests[levelIdx]) : '';
+  muteBtn.textContent = Sound.muted ? 'Ses: kapalı' : 'Ses: açık';
+}
+
+shareBtn.addEventListener('click', async () => {
+  const msg = `DESBO’yu ${fmt(runTime)} ve ${runDeaths} ölümle bitirdim. Beni geçebilir misin?`;
+  try {
+    if (navigator.share) await navigator.share({ text: msg, url: location.href });
+    else { await navigator.clipboard.writeText(msg); shareBtn.textContent = 'Kopyalandı'; }
+  } catch (e) {}
+});
+cv.addEventListener('pointerdown', e => {
+  if (state === 'menu') {
+    const r = cv.getBoundingClientRect();
+    const i = menuAt((e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height);
+    if (i >= 0) loadLevel(i);
+    return;
+  }
+  if (state === 'title') {
+    const r = cv.getBoundingClientRect();
+    const i = skinAt((e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height);
+    if (i >= 0) { pickSkin(i); return; }
+  }
+  Input.tap('start');
+});
+
+let last = performance.now(), acc = 0;
+function loop(now) {
+  acc += Math.min(now - last, 100); last = now;
+  while (acc >= 1000 / 60) { step(); acc -= 1000 / 60; }
+  draw(); updateHud();
+  requestAnimationFrame(loop);
+}
+level = new Level(LEVELS[0]); player = new Player(level.spawn);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
